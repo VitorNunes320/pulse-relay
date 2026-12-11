@@ -84,18 +84,36 @@ public sealed class NotificationsController(
     [HttpGet("metrics")]
     public async Task<ActionResult<DashboardMetricsDto>> Metrics(CancellationToken ct)
     {
-        var all = await db.Notifications.ToListAsync(ct);
-        var attempts = await db.DeliveryAttempts.ToListAsync(ct);
+        var statusCounts = await db.Notifications
+            .GroupBy(n => n.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
 
-        var total = all.Count;
-        var delivered = all.Count(n => n.Status == NotificationStatus.Delivered);
-        var queuedOrRetrying = all.Count(n => n.Status is NotificationStatus.Queued or NotificationStatus.Pending or NotificationStatus.Retrying);
-        var dlq = all.Count(n => n.Status == NotificationStatus.DeadLettered);
+        var channelCounts = await db.Notifications
+            .GroupBy(n => n.Channel)
+            .Select(g => new { Channel = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+
+        var avgMsRaw = await db.DeliveryAttempts
+            .Select(a => (double?)a.DurationMs)
+            .AverageAsync(ct);
+
+        var total = statusCounts.Sum(x => x.Count);
+        var delivered = statusCounts
+            .Where(x => x.Status == NotificationStatus.Delivered)
+            .Sum(x => x.Count);
+        var queuedOrRetrying = statusCounts
+            .Where(x => x.Status is NotificationStatus.Queued or NotificationStatus.Pending or NotificationStatus.Retrying)
+            .Sum(x => x.Count);
+        var dlq = statusCounts
+            .Where(x => x.Status == NotificationStatus.DeadLettered)
+            .Sum(x => x.Count);
+
         var rate = total == 0 ? 100.0 : Math.Round((double)delivered / total * 100.0, 1);
-        var avgMs = attempts.Count == 0 ? 0.0 : Math.Round(attempts.Average(a => a.DurationMs), 1);
+        var avgMs = avgMsRaw.HasValue ? Math.Round(avgMsRaw.Value, 1) : 0.0;
 
-        var byChannel = all.GroupBy(n => n.Channel.ToString()).ToDictionary(g => g.Key, g => g.Count());
-        var byStatus = all.GroupBy(n => n.Status.ToString()).ToDictionary(g => g.Key, g => g.Count());
+        var byChannel = channelCounts.ToDictionary(x => x.Channel.ToString(), x => x.Count);
+        var byStatus = statusCounts.ToDictionary(x => x.Status.ToString(), x => x.Count);
 
         return Ok(new DashboardMetricsDto(total, delivered, queuedOrRetrying, dlq, rate, avgMs, byChannel, byStatus));
     }

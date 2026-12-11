@@ -44,9 +44,13 @@ public sealed class OutboxDispatcherService(
                 var dueRetries = await db.GetDueRetriesIgnoreFiltersAsync(DateTime.UtcNow, 25, stoppingToken);
                 foreach (var retry in dueRetries)
                 {
+                    retry.MarkRetryDispatched();
                     var payload = JsonSerializer.Serialize(new NotificationQueuedEvent(retry.Id, retry.TenantId));
                     await bus.PublishAsync("notification.retry", payload, stoppingToken);
                 }
+
+                if (dueRetries.Count > 0)
+                    await db.SaveChangesAsync(stoppingToken);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {

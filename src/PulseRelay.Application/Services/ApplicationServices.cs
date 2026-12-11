@@ -12,6 +12,15 @@ public sealed class AuthService(IAppDbContext db, IPasswordHasher hasher, IToken
 {
     public async Task<AuthResponse> RegisterAsync(RegisterTenantRequest request, CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(request.TenantName))
+            throw new ArgumentException("Tenant name is required.");
+        if (string.IsNullOrWhiteSpace(request.UserName))
+            throw new ArgumentException("User name is required.");
+        if (string.IsNullOrWhiteSpace(request.Email) || !request.Email.Contains('@'))
+            throw new ArgumentException("A valid email address is required.");
+        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 8)
+            throw new ArgumentException("Password must be at least 8 characters long.");
+
         var email = request.Email.Trim().ToLowerInvariant();
         var existing = await db.FindUserByEmailIgnoreFiltersAsync(email, ct);
         if (existing is not null)

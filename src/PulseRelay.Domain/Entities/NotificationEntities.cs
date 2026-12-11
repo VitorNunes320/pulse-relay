@@ -136,6 +136,12 @@ public sealed class NotificationMessage : ITenantScoped
         return attempt;
     }
 
+    public void MarkRetryDispatched()
+    {
+        Status = NotificationStatus.Queued;
+        NextRetryAtUtc = null;
+    }
+
     public void RequeueForManualReplay()
     {
         Status = NotificationStatus.Queued;
