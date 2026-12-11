@@ -74,7 +74,10 @@ export default function App() {
   const [apiKeys, setApiKeys] = useState<ApiKeyDto[]>([]);
   const [settings, setSettings] = useState<TenantSettingsDto | null>(null);
   const [loadingData, setLoadingData] = useState(false);
-  const [banner, setBanner] = useState<string>('');
+  const [banner, setBanner] = useState<{ text: string; tone: 'info' | 'error' } | null>(null);
+
+  const showInfo = (text: string) => setBanner({ text, tone: 'info' });
+  const showError = (text: string) => setBanner({ text, tone: 'error' });
 
   // Filters
   const [statusFilter, setStatusFilter] = useState('');
@@ -137,7 +140,7 @@ export default function App() {
           return;
         }
       }
-      setBanner(err instanceof Error ? err.message : 'Failed to load workspace data.');
+      showError(err instanceof Error ? err.message : 'Failed to load workspace data.');
     } finally {
       setLoadingData(false);
     }
@@ -186,14 +189,14 @@ export default function App() {
         variables: parsedVars,
         idempotencyKey: pgIdempotency || undefined,
       });
-      setBanner(
+      showInfo(
         res.deduplicated
           ? `Deduplicated: existing notification ${res.notificationId} (${res.status}) returned for key "${res.idempotencyKey}".`
           : `Queued notification ${res.notificationId} with key "${res.idempotencyKey}".`
       );
       setTimeout(() => void loadWorkspace(session), 1200);
     } catch (err) {
-      setBanner(err instanceof Error ? err.message : 'Failed to send notification.');
+      showError(err instanceof Error ? err.message : 'Failed to send notification.');
     }
   };
 
@@ -201,10 +204,10 @@ export default function App() {
     if (!session) return;
     try {
       await api.replayNotification(session.accessToken, id);
-      setBanner(`Notification ${id} requeued for delivery.`);
+      showInfo(`Notification ${id} requeued for delivery.`);
       setTimeout(() => void loadWorkspace(session), 1200);
     } catch (err) {
-      setBanner(err instanceof Error ? err.message : 'Failed to replay notification.');
+      showError(err instanceof Error ? err.message : 'Failed to replay notification.');
     }
   };
 
@@ -224,10 +227,10 @@ export default function App() {
       setTplSubject('');
       setTplBody('');
       setTplPreview('');
-      setBanner('Template created.');
+      showInfo('Template created.');
       await loadWorkspace(session);
     } catch (err) {
-      setBanner(err instanceof Error ? err.message : 'Failed to create template.');
+      showError(err instanceof Error ? err.message : 'Failed to create template.');
     }
   };
 
@@ -241,7 +244,7 @@ export default function App() {
       });
       setTplPreview(`Subject: ${res.renderedSubject}\nBody: ${res.renderedBody}`);
     } catch (err) {
-      setBanner(err instanceof Error ? err.message : 'Preview failed.');
+      showError(err instanceof Error ? err.message : 'Preview failed.');
     }
   };
 
@@ -254,7 +257,7 @@ export default function App() {
       setNewKeyName('');
       await loadWorkspace(session);
     } catch (err) {
-      setBanner(err instanceof Error ? err.message : 'Failed to generate API key.');
+      showError(err instanceof Error ? err.message : 'Failed to generate API key.');
     }
   };
 
@@ -264,16 +267,16 @@ export default function App() {
       await api.revokeApiKey(session.accessToken, id);
       await loadWorkspace(session);
     } catch (err) {
-      setBanner(err instanceof Error ? err.message : 'Failed to revoke API key.');
+      showError(err instanceof Error ? err.message : 'Failed to revoke API key.');
     }
   };
 
   const copyToClipboard = async (text: string, label: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      setBanner(`${label} copied to clipboard.`);
+      showInfo(`${label} copied to clipboard.`);
     } catch {
-      setBanner(`Could not copy ${label.toLowerCase()}.`);
+      showError(`Could not copy ${label.toLowerCase()}.`);
     }
   };
 
@@ -380,7 +383,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex bg-slate-950 text-slate-200">
-      <aside className="w-60 bg-slate-900 border-r border-slate-800 flex flex-col p-4">
+      <aside className="w-60 shrink-0 sticky top-0 h-screen bg-slate-900 border-r border-slate-800 flex flex-col p-4">
         <div className="flex items-center gap-2.5 px-2 pb-5 border-b border-slate-800">
           <div className="p-1.5 rounded-lg bg-indigo-500/20 text-indigo-400">
             <Activity className="w-5 h-5" />
@@ -403,7 +406,10 @@ export default function App() {
             return (
               <button
                 key={item.id}
-                onClick={() => setTab(item.id)}
+                onClick={() => {
+                  setTab(item.id);
+                  setBanner(null);
+                }}
                 className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium ${
                   tab === item.id ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:bg-slate-800 hover:text-white'
                 }`}
@@ -430,7 +436,7 @@ export default function App() {
         </div>
       </aside>
 
-      <main className="flex-1 p-6 overflow-y-auto">
+      <main className="flex-1 min-w-0 p-6 overflow-y-auto">
         <div className="flex items-center justify-between mb-6">
           <div>
             <h2 className="text-xl font-semibold text-white capitalize">{tab === 'keys' ? 'API Keys & Security' : tab}</h2>
@@ -446,9 +452,17 @@ export default function App() {
         </div>
 
         {banner && (
-          <div className="mb-5 px-4 py-2.5 text-xs bg-indigo-500/15 border border-indigo-500/30 text-indigo-200 rounded-lg flex justify-between items-center">
-            <span>{banner}</span>
-            <button onClick={() => setBanner('')} className="text-indigo-300 hover:text-white ml-4">Dismiss</button>
+          <div
+            className={`mb-5 px-4 py-2.5 text-xs rounded-lg flex justify-between items-center border ${
+              banner.tone === 'error'
+                ? 'bg-rose-500/15 border-rose-500/30 text-rose-200'
+                : 'bg-indigo-500/15 border-indigo-500/30 text-indigo-200'
+            }`}
+          >
+            <span>{banner.text}</span>
+            <button onClick={() => setBanner(null)} className="opacity-80 hover:opacity-100 ml-4 shrink-0">
+              Dismiss
+            </button>
           </div>
         )}
 
@@ -726,7 +740,7 @@ export default function App() {
               />
             </div>
 
-            <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+            <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-950/60 text-slate-400 border-b border-slate-800">
                   <tr>
@@ -810,14 +824,14 @@ export default function App() {
                 <p className="text-xs text-slate-400 mb-2">
                   Every outgoing webhook includes <code className="text-indigo-300">X-PulseRelay-Timestamp</code> and <code className="text-indigo-300">X-PulseRelay-Signature</code>.
                 </p>
-                <div className="flex items-center gap-2">
-                  <code className="flex-1 px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-lg text-emerald-300 font-mono">
+                <div className="flex flex-wrap items-center gap-2">
+                  <code className="flex-1 min-w-0 overflow-x-auto whitespace-nowrap px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-lg text-emerald-300 font-mono">
                     {revealSecret ? settings.webhookSigningSecret : 'whsec_••••••••••••••••••••••••••••'}
                   </code>
                   <button
                     type="button"
                     onClick={() => setRevealSecret((v) => !v)}
-                    className="inline-flex items-center gap-1 px-2.5 py-2 text-xs bg-slate-950 border border-slate-800 rounded-lg text-slate-300 hover:text-white"
+                    className="shrink-0 inline-flex items-center gap-1 px-2.5 py-2 text-xs bg-slate-950 border border-slate-800 rounded-lg text-slate-300 hover:text-white"
                   >
                     {revealSecret ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     {revealSecret ? 'Hide' : 'Reveal'}
@@ -825,7 +839,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => void copyToClipboard(settings.webhookSigningSecret, 'Webhook signing secret')}
-                    className="inline-flex items-center gap-1 px-2.5 py-2 text-xs bg-slate-950 border border-slate-800 rounded-lg text-slate-300 hover:text-white"
+                    className="shrink-0 inline-flex items-center gap-1 px-2.5 py-2 text-xs bg-slate-950 border border-slate-800 rounded-lg text-slate-300 hover:text-white"
                   >
                     <Copy className="w-3.5 h-3.5" />
                     Copy
