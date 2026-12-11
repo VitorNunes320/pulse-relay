@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Net.Mail;
 using System.Text;
 using System.Text.Json;
@@ -77,11 +78,10 @@ public sealed class WebhookNotificationSender(
     {
         var sw = Stopwatch.StartNew();
 
-        if (!Uri.TryCreate(message.Recipient, UriKind.Absolute, out var uri)
-            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        if (!WebhookUrlValidator.TryValidateStatic(message.Recipient, out var uri, out var urlError) || uri is null)
         {
             sw.Stop();
-            return new DeliveryResult(false, 400, sw.ElapsedMilliseconds, null, "Webhook recipient must be a valid HTTP/HTTPS URL.");
+            return new DeliveryResult(false, 400, sw.ElapsedMilliseconds, null, urlError ?? "Invalid webhook URL.");
         }
 
         var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
@@ -95,7 +95,7 @@ public sealed class WebhookNotificationSender(
         });
         var signature = WebhookSigner.ComputeSignature(tenant.WebhookSigningSecret, timestamp, payload);
 
-        if (uri.Host.Equals("simulate.pulserelay.local", StringComparison.OrdinalIgnoreCase))
+        if (uri.DnsSafeHost.Equals(WebhookUrlValidator.SimulationHost, StringComparison.OrdinalIgnoreCase))
         {
             await Task.Delay(30, ct);
             sw.Stop();
@@ -104,6 +104,22 @@ public sealed class WebhookNotificationSender(
 
             logger.LogInformation("[Simulated Webhook] POST {Url} Signature={Signature}", uri, signature);
             return new DeliveryResult(true, 200, sw.ElapsedMilliseconds, $"Simulated 200 OK (sig={signature[..18]}...)", null);
+        }
+
+        try
+        {
+            var resolvedAddresses = await Dns.GetHostAddressesAsync(uri.DnsSafeHost, ct);
+            if (resolvedAddresses.Length == 0 || resolvedAddresses.Any(WebhookUrlValidator.IsBlockedIpAddress))
+            {
+                sw.Stop();
+                return new DeliveryResult(false, 400, sw.ElapsedMilliseconds, null,
+                    "Blocked webhook target: DNS resolved to a private, loopback, or restricted IP address.");
+            }
+        }
+        catch (Exception ex)
+        {
+            sw.Stop();
+            return new DeliveryResult(false, 400, sw.ElapsedMilliseconds, null, $"Webhook host resolution failed: {ex.Message}");
         }
 
         try

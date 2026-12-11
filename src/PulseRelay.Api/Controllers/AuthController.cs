@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using PulseRelay.Application.Contracts;
 using PulseRelay.Application.Ports;
@@ -8,6 +9,7 @@ using PulseRelay.Domain.Entities;
 namespace PulseRelay.Api.Controllers;
 
 [ApiController]
+[EnableRateLimiting("auth-strict")]
 [Route("api/v1/auth")]
 public sealed class AuthController(
     AuthService authService,

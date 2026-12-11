@@ -41,6 +41,9 @@ public static class DependencyInjection
         services.AddHttpClient("WebhookSender", client =>
         {
             client.Timeout = TimeSpan.FromSeconds(10);
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            AllowAutoRedirect = false
         });
 
         services.AddScoped<INotificationSender, EmailNotificationSender>();

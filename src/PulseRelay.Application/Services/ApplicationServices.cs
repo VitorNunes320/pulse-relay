@@ -115,6 +115,12 @@ public sealed class NotificationService(IAppDbContext db, ITenantContext tenantC
             body = TemplateRenderer.Render(request.Body, request.Variables);
         }
 
+        if (channel == NotificationChannel.Webhook
+            && !WebhookUrlValidator.TryValidateStatic(request.Recipient, out _, out var urlError))
+        {
+            throw new ArgumentException(urlError ?? "Invalid webhook recipient URL.");
+        }
+
         var variablesJson = JsonSerializer.Serialize(request.Variables ?? new Dictionary<string, string>());
         var message = new NotificationMessage(
             tenantContext.TenantId,

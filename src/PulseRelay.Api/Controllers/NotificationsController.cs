@@ -75,6 +75,7 @@ public sealed class NotificationsController(
     }
 
     [HttpPost("{id:guid}/replay")]
+    [Authorize(Policy = "WorkspaceUser")]
     public async Task<IActionResult> Replay(Guid id, CancellationToken ct)
     {
         var ok = await notificationService.ReplayAsync(id, ct);
@@ -82,6 +83,7 @@ public sealed class NotificationsController(
     }
 
     [HttpGet("metrics")]
+    [Authorize(Policy = "WorkspaceUser")]
     public async Task<ActionResult<DashboardMetricsDto>> Metrics(CancellationToken ct)
     {
         var statusCounts = await db.Notifications

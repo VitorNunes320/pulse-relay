@@ -9,7 +9,7 @@ using PulseRelay.Domain.Services;
 namespace PulseRelay.Api.Controllers;
 
 [ApiController]
-[Authorize]
+[Authorize(Policy = "WorkspaceUser")]
 [Route("api/v1/templates")]
 public sealed class TemplatesController(IAppDbContext db, ITenantContext tenantContext) : ControllerBase
 {

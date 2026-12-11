@@ -8,7 +8,7 @@ using PulseRelay.Domain.Entities;
 namespace PulseRelay.Api.Controllers;
 
 [ApiController]
-[Authorize]
+[Authorize(Policy = "WorkspaceUser")]
 [Route("api/v1/api-keys")]
 public sealed class ApiKeysController(
     IAppDbContext db,
