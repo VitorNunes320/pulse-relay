@@ -1,32 +1,21 @@
-# React + TypeScript + Vite
+# PulseRelay web
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Dashboard for the PulseRelay API: React 19, TypeScript and Tailwind CSS 4, built with Vite.
 
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev     # http://localhost:5173, proxies /api to http://localhost:5050
+npm test        # Vitest + Testing Library
+npm run build
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Set `VITE_API_URL` if the API runs somewhere other than the dev proxy.
+
+## Layout
+
+- `src/App.tsx` holds the session, loads workspace data (retrying once with a refreshed token after a 401) and renders the sidebar.
+- `src/pages/` has one file per screen: login, overview, send a test, templates, deliveries, API keys.
+- `src/components/ui.tsx` has the shared buttons, inputs, sections and status badge.
+- `src/lib/api.ts` is the typed API client.
+
+Colors and fonts are Tailwind theme tokens in `src/index.css` (`ink`, `line`, `signal` and so on), so components don't hardcode hex values.

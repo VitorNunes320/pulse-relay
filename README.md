@@ -26,7 +26,7 @@ flowchart LR
 - `src/PulseRelay.Infrastructure`: EF Core + Npgsql `DbContext` with per-tenant global query filters, PBKDF2 password hashing, JWT + API key security, RabbitMQ publisher, transactional outbox dispatcher, and channel senders.
 - `src/PulseRelay.Api`: ASP.NET Core REST API with Swagger, per-tenant and auth rate limiting, scoped authorization policies, OWASP headers, RFC 7807 ProblemDetails, and health checks.
 - `src/PulseRelay.Worker`: background consumer listening to RabbitMQ queues with manual ack/nack and dead-letter routing.
-- `web/`: React + TypeScript + Tailwind CSS dashboard (metrics, template editor with variable preview, send playground, delivery logs with attempt inspector and DLQ replay, and masked API key/secret management).
+- `web/`: React + TypeScript + Tailwind CSS dashboard (metrics, template editor with variable preview, a page to send test messages, delivery list with a per-attempt timeline and DLQ replay, and masked API key/secret management).
 - `tests/`: xUnit unit tests and ASP.NET Core `WebApplicationFactory` integration and security tests running against ephemeral PostgreSQL databases.
 
 ## Key Engineering Features
@@ -76,7 +76,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` and click **Create tenant** to register your first isolated workspace.
+Open `http://localhost:5173` and click **Create a workspace**. Leave **Add sample data** checked to start with three templates and four deliveries, one of them in the DLQ so you can try a replay.
 
 ## API Example
 
