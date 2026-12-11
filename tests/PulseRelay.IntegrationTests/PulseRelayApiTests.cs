@@ -111,6 +111,25 @@ public sealed class PulseRelayApiTests(PulseRelayWebFactory factory) : IClassFix
     }
 
     [Fact]
+    public async Task Register_WithSampleData_CreatesTemplatesAndOneDeadLetteredDelivery()
+    {
+        var client = factory.CreateClient();
+
+        var reg = await client.PostAsJsonAsync("/api/v1/auth/register",
+            new RegisterTenantRequest("Sample Co", "Sam", $"sam-{Guid.NewGuid():N}@test.dev", NewTestCredential(), IncludeSampleData: true));
+        reg.EnsureSuccessStatusCode();
+        var auth = await reg.Content.ReadFromJsonAsync<AuthResponse>();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth!.AccessToken);
+
+        var templates = await client.GetFromJsonAsync<List<TemplateDto>>("/api/v1/templates");
+        Assert.Equal(3, templates!.Count);
+
+        var metrics = await client.GetFromJsonAsync<DashboardMetricsDto>("/api/v1/notifications/metrics");
+        Assert.Equal(4, metrics!.TotalNotifications);
+        Assert.Equal(1, metrics.DeadLetteredCount);
+    }
+
+    [Fact]
     public async Task ApiKeyIngestion_DeduplicatesByIdempotencyKey_AndDeliversViaOutbox()
     {
         var client = factory.CreateClient();

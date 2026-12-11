@@ -38,6 +38,11 @@ public sealed class AuthService(IAppDbContext db, IPasswordHasher hasher, IToken
         db.Add(tenant);
         db.Add(user);
         db.Add(refreshEntity);
+        if (request.IncludeSampleData)
+        {
+            foreach (var entity in SampleWorkspace.Build(tenant.Id))
+                db.Add(entity);
+        }
         await db.SaveChangesAsync(ct);
 
         var accessToken = tokens.GenerateAccessToken(user, tenant);

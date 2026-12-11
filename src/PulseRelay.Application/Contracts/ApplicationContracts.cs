@@ -2,7 +2,7 @@ using PulseRelay.Domain.Enums;
 
 namespace PulseRelay.Application.Contracts;
 
-public sealed record RegisterTenantRequest(string TenantName, string UserName, string Email, string Password);
+public sealed record RegisterTenantRequest(string TenantName, string UserName, string Email, string Password, bool IncludeSampleData = false);
 public sealed record LoginRequest(string Email, string Password);
 public sealed record RefreshTokenRequest(string RefreshToken);
 
