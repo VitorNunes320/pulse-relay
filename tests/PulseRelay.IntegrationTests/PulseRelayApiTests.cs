@@ -45,6 +45,7 @@ public sealed class PulseRelayWebFactory : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:DefaultConnection", _testConnection);
         builder.UseSetting("Messaging:Provider", "InProcess");
         builder.UseSetting("Smtp:Enabled", "false");
+        builder.UseSetting("RateLimiting:AuthPermitLimit", "200");
     }
 
     protected override void Dispose(bool disposing)
