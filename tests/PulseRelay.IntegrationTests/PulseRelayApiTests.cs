@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Npgsql;
 using PulseRelay.Application.Contracts;
 using PulseRelay.Domain.Enums;
 
@@ -11,12 +12,37 @@ namespace PulseRelay.IntegrationTests;
 
 public sealed class PulseRelayWebFactory : WebApplicationFactory<Program>
 {
-    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"pulserelay-test-{Guid.NewGuid():N}.db");
+    private readonly string _adminConnection;
+    private readonly string _testDbName = $"pulserelay_test_{Guid.NewGuid():N}";
+    private readonly string _testConnection;
+
+    public PulseRelayWebFactory()
+    {
+        var config = new ConfigurationBuilder()
+            .AddUserSecrets<PulseRelayWebFactory>(optional: true)
+            .AddEnvironmentVariables()
+            .Build();
+
+        _adminConnection = Environment.GetEnvironmentVariable("PULSERELAY_TEST_CONNECTION")
+            ?? config["TestDatabase:AdminConnection"]
+            ?? throw new InvalidOperationException(
+                "Configure PULSERELAY_TEST_CONNECTION or TestDatabase:AdminConnection user-secret pointing to PostgreSQL.");
+
+        var builder = new NpgsqlConnectionStringBuilder(_adminConnection)
+        {
+            Database = _testDbName
+        };
+        _testConnection = builder.ConnectionString;
+
+        using var conn = new NpgsqlConnection(_adminConnection);
+        conn.Open();
+        using var cmd = new NpgsqlCommand($"CREATE DATABASE \"{_testDbName}\";", conn);
+        cmd.ExecuteNonQuery();
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseSetting("Database:Provider", "Sqlite");
-        builder.UseSetting("ConnectionStrings:DefaultConnection", $"Data Source={_dbPath}");
+        builder.UseSetting("ConnectionStrings:DefaultConnection", _testConnection);
         builder.UseSetting("Messaging:Provider", "InProcess");
         builder.UseSetting("Smtp:Enabled", "false");
     }
@@ -24,15 +50,31 @@ public sealed class PulseRelayWebFactory : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        if (File.Exists(_dbPath))
+        if (!disposing) return;
+
+        try
         {
-            try { File.Delete(_dbPath); } catch { }
+            NpgsqlConnection.ClearAllPools();
+            using var conn = new NpgsqlConnection(_adminConnection);
+            conn.Open();
+            using var terminate = new NpgsqlCommand(
+                $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{_testDbName}' AND pid <> pg_backend_pid();",
+                conn);
+            terminate.ExecuteNonQuery();
+            using var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{_testDbName}\";", conn);
+            drop.ExecuteNonQuery();
+        }
+        catch
+        {
+            // Best-effort cleanup of ephemeral test database
         }
     }
 }
 
 public sealed class PulseRelayApiTests(PulseRelayWebFactory factory) : IClassFixture<PulseRelayWebFactory>
 {
+    private static string NewTestCredential() => $"Test-{Guid.NewGuid():N}";
+
     [Fact]
     public async Task HealthEndpoint_ReturnsOk()
     {
@@ -47,12 +89,12 @@ public sealed class PulseRelayApiTests(PulseRelayWebFactory factory) : IClassFix
         var client = factory.CreateClient();
 
         var regA = await client.PostAsJsonAsync("/api/v1/auth/register",
-            new RegisterTenantRequest("Tenant Alpha", "Alice", $"alice-{Guid.NewGuid():N}@test.dev", "Pass@1234"));
+            new RegisterTenantRequest("Tenant Alpha", "Alice", $"alice-{Guid.NewGuid():N}@test.dev", NewTestCredential()));
         regA.EnsureSuccessStatusCode();
         var authA = await regA.Content.ReadFromJsonAsync<AuthResponse>();
 
         var regB = await client.PostAsJsonAsync("/api/v1/auth/register",
-            new RegisterTenantRequest("Tenant Beta", "Bob", $"bob-{Guid.NewGuid():N}@test.dev", "Pass@1234"));
+            new RegisterTenantRequest("Tenant Beta", "Bob", $"bob-{Guid.NewGuid():N}@test.dev", NewTestCredential()));
         regB.EnsureSuccessStatusCode();
         var authB = await regB.Content.ReadFromJsonAsync<AuthResponse>();
 
@@ -73,7 +115,7 @@ public sealed class PulseRelayApiTests(PulseRelayWebFactory factory) : IClassFix
         var client = factory.CreateClient();
 
         var reg = await client.PostAsJsonAsync("/api/v1/auth/register",
-            new RegisterTenantRequest("Acme Payments", "Carla", $"carla-{Guid.NewGuid():N}@test.dev", "Pass@1234"));
+            new RegisterTenantRequest("Acme Payments", "Carla", $"carla-{Guid.NewGuid():N}@test.dev", NewTestCredential()));
         reg.EnsureSuccessStatusCode();
         var auth = await reg.Content.ReadFromJsonAsync<AuthResponse>();
 

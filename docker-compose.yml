@@ -35,7 +35,6 @@ services:
       context: .
       dockerfile: docker/Dockerfile.api
     environment:
-      Database__Provider: PostgreSQL
       ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=pulserelay;Username=pulserelay;Password=${POSTGRES_PASSWORD:-pulserelay}
       Messaging__Provider: RabbitMQ
       Messaging__HostName: rabbitmq
@@ -55,7 +54,6 @@ services:
       context: .
       dockerfile: docker/Dockerfile.worker
     environment:
-      Database__Provider: PostgreSQL
       ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=pulserelay;Username=pulserelay;Password=${POSTGRES_PASSWORD:-pulserelay}
       Messaging__Provider: RabbitMQ
       Messaging__HostName: rabbitmq
