@@ -83,6 +83,15 @@ export interface TenantSettingsDto {
   rateLimitPerMinute: number;
 }
 
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
 const API_BASE = import.meta.env.VITE_API_URL ?? '';
 
 async function request<T>(path: string, token?: string, init?: RequestInit): Promise<T> {
@@ -103,7 +112,7 @@ async function request<T>(path: string, token?: string, init?: RequestInit): Pro
     } catch {
       // ignore non-json error body
     }
-    throw new Error(message);
+    throw new ApiError(message, res.status);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -120,6 +129,12 @@ export const api = {
     request<AuthSession>('/api/v1/auth/register', undefined, {
       method: 'POST',
       body: JSON.stringify({ tenantName, userName, email, password }),
+    }),
+
+  refresh: (refreshToken: string) =>
+    request<AuthSession>('/api/v1/auth/refresh', undefined, {
+      method: 'POST',
+      body: JSON.stringify({ refreshToken }),
     }),
 
   getMetrics: (token: string) => request<DashboardMetricsDto>('/api/v1/notifications/metrics', token),

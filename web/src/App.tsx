@@ -3,7 +3,12 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Clock,
+  Copy,
+  Eye,
+  EyeOff,
   FileCode2,
   KeyRound,
   LogOut,
@@ -13,6 +18,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  ApiError,
   api,
   type ApiKeyDto,
   type AuthSession,
@@ -44,8 +50,13 @@ function StatusBadge({ status }: { status: string }) {
 
 export default function App() {
   const [session, setSession] = useState<AuthSession | null>(() => {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as AuthSession) : null;
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as AuthSession) : null;
+    } catch {
+      localStorage.removeItem(STORAGE_KEY);
+      return null;
+    }
   });
 
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -90,8 +101,10 @@ export default function App() {
   // API key form state
   const [newKeyName, setNewKeyName] = useState('');
   const [createdKey, setCreatedKey] = useState<CreateApiKeyResponse | null>(null);
+  const [revealSecret, setRevealSecret] = useState(false);
+  const [expandedNotifId, setExpandedNotifId] = useState<string | null>(null);
 
-  const loadWorkspace = async (activeSession: AuthSession) => {
+  const loadWorkspace = async (activeSession: AuthSession, allowRefresh = true) => {
     setLoadingData(true);
     try {
       const [m, n, t, k, s] = await Promise.all([
@@ -111,6 +124,19 @@ export default function App() {
       setApiKeys(k);
       setSettings(s);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401 && allowRefresh && activeSession.refreshToken) {
+        try {
+          const refreshed = await api.refresh(activeSession.refreshToken);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(refreshed));
+          setSession(refreshed);
+          await loadWorkspace(refreshed, false);
+          return;
+        } catch {
+          localStorage.removeItem(STORAGE_KEY);
+          setSession(null);
+          return;
+        }
+      }
       setBanner(err instanceof Error ? err.message : 'Failed to load workspace data.');
     } finally {
       setLoadingData(false);
@@ -173,9 +199,13 @@ export default function App() {
 
   const handleReplay = async (id: string) => {
     if (!session) return;
-    await api.replayNotification(session.accessToken, id);
-    setBanner(`Notification ${id} requeued for delivery.`);
-    setTimeout(() => void loadWorkspace(session), 1200);
+    try {
+      await api.replayNotification(session.accessToken, id);
+      setBanner(`Notification ${id} requeued for delivery.`);
+      setTimeout(() => void loadWorkspace(session), 1200);
+    } catch (err) {
+      setBanner(err instanceof Error ? err.message : 'Failed to replay notification.');
+    }
   };
 
   const handleCreateTemplate = async (e: FormEvent) => {
@@ -218,16 +248,33 @@ export default function App() {
   const handleCreateApiKey = async (e: FormEvent) => {
     e.preventDefault();
     if (!session || !newKeyName.trim()) return;
-    const res = await api.createApiKey(session.accessToken, newKeyName.trim());
-    setCreatedKey(res);
-    setNewKeyName('');
-    await loadWorkspace(session);
+    try {
+      const res = await api.createApiKey(session.accessToken, newKeyName.trim());
+      setCreatedKey(res);
+      setNewKeyName('');
+      await loadWorkspace(session);
+    } catch (err) {
+      setBanner(err instanceof Error ? err.message : 'Failed to generate API key.');
+    }
   };
 
   const handleRevokeKey = async (id: string) => {
     if (!session) return;
-    await api.revokeApiKey(session.accessToken, id);
-    await loadWorkspace(session);
+    try {
+      await api.revokeApiKey(session.accessToken, id);
+      await loadWorkspace(session);
+    } catch (err) {
+      setBanner(err instanceof Error ? err.message : 'Failed to revoke API key.');
+    }
+  };
+
+  const copyToClipboard = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setBanner(`${label} copied to clipboard.`);
+    } catch {
+      setBanner(`Could not copy ${label.toLowerCase()}.`);
+    }
   };
 
   if (!session) {
@@ -302,9 +349,10 @@ export default function App() {
               <input
                 type="password"
                 required
+                minLength={authMode === 'register' ? 8 : undefined}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
+                placeholder={authMode === 'register' ? 'Minimum 8 characters' : '••••••••'}
                 className="w-full px-3 py-2 text-sm bg-slate-950 border border-slate-800 rounded-lg text-white"
               />
             </div>
@@ -691,27 +739,60 @@ export default function App() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/70">
-                  {notifications.map((n) => (
-                    <tr key={n.id} className="hover:bg-slate-800/30">
-                      <td className="p-3 font-medium text-slate-200">{n.recipient}</td>
-                      <td className="p-3 text-slate-400">{n.channel}</td>
-                      <td className="p-3"><StatusBadge status={n.status} /></td>
-                      <td className="p-3 text-slate-300">{n.attemptCount}</td>
-                      <td className="p-3 text-slate-400 max-w-xs truncate">
-                        {n.lastError ? <span className="text-rose-400">{n.lastError}</span> : n.idempotencyKey}
-                      </td>
-                      <td className="p-3 text-right">
-                        {n.status === 'DeadLettered' && (
+                  {notifications.map((n) => {
+                    const isExpanded = expandedNotifId === n.id;
+                    return (
+                      <tr key={n.id} className="hover:bg-slate-800/30 align-top">
+                        <td className="p-3 font-medium text-slate-200">
                           <button
-                            onClick={() => void handleReplay(n.id)}
-                            className="px-2.5 py-1 text-xs font-medium rounded bg-indigo-600 hover:bg-indigo-500 text-white"
+                            type="button"
+                            onClick={() => setExpandedNotifId(isExpanded ? null : n.id)}
+                            className="inline-flex items-center gap-1.5 text-left hover:text-indigo-300"
                           >
-                            Replay
+                            {isExpanded ? <ChevronDown className="w-3.5 h-3.5 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 shrink-0" />}
+                            <span>{n.recipient}</span>
                           </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                          {isExpanded && (
+                            <div className="mt-2 ml-5 p-2.5 rounded-lg bg-slate-950 border border-slate-800 space-y-1.5 font-normal">
+                              <div className="text-[11px] text-slate-400">
+                                <span className="text-slate-500">Idempotency:</span> <span className="font-mono text-slate-300">{n.idempotencyKey}</span>
+                              </div>
+                              {n.attempts.length === 0 ? (
+                                <div className="text-[11px] text-slate-500">No delivery attempts recorded yet.</div>
+                              ) : (
+                                n.attempts.map((a) => (
+                                  <div key={a.id} className="text-[11px] flex items-center justify-between gap-2 border-t border-slate-800/70 pt-1">
+                                    <span className={a.succeeded ? 'text-emerald-400' : 'text-rose-400'}>
+                                      Attempt #{a.attemptNumber} · {a.httpStatusCode ?? 'ERR'} ({a.durationMs} ms)
+                                    </span>
+                                    <span className="text-slate-400 truncate max-w-xs">
+                                      {a.errorMessage || a.providerResponse || 'OK'}
+                                    </span>
+                                  </div>
+                                ))
+                              )}
+                            </div>
+                          )}
+                        </td>
+                        <td className="p-3 text-slate-400">{n.channel}</td>
+                        <td className="p-3"><StatusBadge status={n.status} /></td>
+                        <td className="p-3 text-slate-300">{n.attemptCount}</td>
+                        <td className="p-3 text-slate-400 max-w-xs truncate">
+                          {n.lastError ? <span className="text-rose-400">{n.lastError}</span> : n.idempotencyKey}
+                        </td>
+                        <td className="p-3 text-right">
+                          {n.status === 'DeadLettered' && (
+                            <button
+                              onClick={() => void handleReplay(n.id)}
+                              className="px-2.5 py-1 text-xs font-medium rounded bg-indigo-600 hover:bg-indigo-500 text-white"
+                            >
+                              Replay
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -729,9 +810,27 @@ export default function App() {
                 <p className="text-xs text-slate-400 mb-2">
                   Every outgoing webhook includes <code className="text-indigo-300">X-PulseRelay-Timestamp</code> and <code className="text-indigo-300">X-PulseRelay-Signature</code>.
                 </p>
-                <code className="block px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-lg text-emerald-300 font-mono">
-                  {settings.webhookSigningSecret}
-                </code>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-lg text-emerald-300 font-mono">
+                    {revealSecret ? settings.webhookSigningSecret : 'whsec_••••••••••••••••••••••••••••'}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => setRevealSecret((v) => !v)}
+                    className="inline-flex items-center gap-1 px-2.5 py-2 text-xs bg-slate-950 border border-slate-800 rounded-lg text-slate-300 hover:text-white"
+                  >
+                    {revealSecret ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    {revealSecret ? 'Hide' : 'Reveal'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void copyToClipboard(settings.webhookSigningSecret, 'Webhook signing secret')}
+                    className="inline-flex items-center gap-1 px-2.5 py-2 text-xs bg-slate-950 border border-slate-800 rounded-lg text-slate-300 hover:text-white"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    Copy
+                  </button>
+                </div>
               </div>
             )}
 
