@@ -24,18 +24,19 @@ describe('PulseRelay App', () => {
     render(<App />);
 
     expect(screen.getByText('PulseRelay')).toBeInTheDocument();
-    expect(screen.getByText(/Multi-tenant notification orchestrator/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole('button', { name: /Create tenant/i })[0]);
-    expect(screen.getByPlaceholderText('Acme Corp')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Minimum 8 characters')).toHaveAttribute('minlength', '8');
+    fireEvent.click(screen.getByRole('button', { name: /Create a workspace/i }));
+    expect(screen.getByLabelText('Workspace name')).toBeInTheDocument();
+    expect(screen.getByLabelText('Password')).toHaveAttribute('minlength', '8');
+    expect(screen.getByRole('checkbox')).toBeChecked();
   });
 
   it('recovers cleanly from corrupted localStorage session', () => {
     localStorage.setItem('pulserelay.session', '{not-valid-json');
     render(<App />);
 
-    expect(screen.getByText(/Multi-tenant notification orchestrator/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
     expect(localStorage.getItem('pulserelay.session')).toBeNull();
   });
 
@@ -66,7 +67,7 @@ describe('PulseRelay App', () => {
 
     await waitFor(() => expect(screen.getByText('90%')).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole('button', { name: /API Keys & Security/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^API keys$/i }));
     expect(screen.queryByText('whsec_test_super_secret_value')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Reveal/i }));
@@ -141,12 +142,41 @@ describe('PulseRelay App', () => {
     render(<App />);
     await waitFor(() => expect(screen.getByText('50%')).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole('button', { name: /Delivery Logs & DLQ/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Deliveries/i }));
 
     const replayButtons = screen.getAllByRole('button', { name: /Replay/i });
     expect(replayButtons).toHaveLength(1);
 
     fireEvent.click(screen.getByRole('button', { name: /hooks\/fail/i }));
-    expect(screen.getByText(/Attempt #1 · 503 \(120 ms\)/i)).toBeInTheDocument();
+    expect(screen.getByText('attempt 1')).toBeInTheDocument();
+    expect(screen.getByText(/Gave up after 3 attempts/i)).toBeInTheDocument();
+  });
+
+  it('shows a dash instead of 100% when nothing has been delivered yet', async () => {
+    localStorage.setItem('pulserelay.session', JSON.stringify(mockSession));
+    vi.spyOn(api, 'getMetrics').mockResolvedValue({
+      totalNotifications: 0,
+      deliveredCount: 0,
+      queuedOrRetryingCount: 0,
+      deadLetteredCount: 0,
+      deliveryRatePercent: 100,
+      averageDurationMs: 0,
+      byChannel: {},
+      byStatus: {},
+    });
+    vi.spyOn(api, 'getNotifications').mockResolvedValue([]);
+    vi.spyOn(api, 'getTemplates').mockResolvedValue([]);
+    vi.spyOn(api, 'getApiKeys').mockResolvedValue([]);
+    vi.spyOn(api, 'getTenantSettings').mockResolvedValue({
+      id: mockSession.tenantId,
+      name: mockSession.tenantName,
+      slug: 'acme-logistics',
+      webhookSigningSecret: 'whsec_x',
+      rateLimitPerMinute: 120,
+    });
+
+    render(<App />);
+    await waitFor(() => expect(screen.getByText('nothing finished yet')).toBeInTheDocument());
+    expect(screen.queryByText('100%')).not.toBeInTheDocument();
   });
 });

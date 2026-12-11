@@ -1,44 +1,34 @@
 @import "tailwindcss";
 
-:root {
-  --pr-canvas: #f8f9fa;
-  --pr-surface: #ffffff;
-  --pr-rail: #f3f4f6;
-  --pr-ink: #111318;
-  --pr-muted: #525866;
-  --pr-subtle: #868c98;
-  --pr-border: #e2e5eb;
-  --pr-accent: #1d4ed8;
-  --pr-accent-hover: #1e40af;
-}
+@theme {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-* {
-  box-sizing: border-box;
+  --color-canvas: #f6f5f2;
+  --color-surface: #ffffff;
+  --color-rail: #efeee9;
+  --color-ink: #16161a;
+  --color-ink-soft: #34343a;
+  --color-muted: #5c5c66;
+  --color-subtle: #8b8b94;
+  --color-line: #e3e1db;
+  --color-signal: #c2410c;
+  --color-signal-soft: #fdeee6;
 }
 
 body {
   margin: 0;
-  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  background-color: var(--pr-canvas);
-  color: var(--pr-ink);
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-code,
-pre,
-.font-mono {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-}
-
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
 }
 
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid var(--pr-accent);
+textarea:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--color-signal);
   outline-offset: 1px;
 }

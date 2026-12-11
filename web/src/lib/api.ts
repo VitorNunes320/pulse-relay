@@ -125,10 +125,16 @@ export const api = {
       body: JSON.stringify({ email, password }),
     }),
 
-  register: (tenantName: string, userName: string, email: string, password: string) =>
+  register: (
+    tenantName: string,
+    userName: string,
+    email: string,
+    password: string,
+    includeSampleData = false
+  ) =>
     request<AuthSession>('/api/v1/auth/register', undefined, {
       method: 'POST',
-      body: JSON.stringify({ tenantName, userName, email, password }),
+      body: JSON.stringify({ tenantName, userName, email, password, includeSampleData }),
     }),
 
   refresh: (refreshToken: string) =>
