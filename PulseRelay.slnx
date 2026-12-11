@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PulseRelay.Api/PulseRelay.Api.csproj" />
+    <Project Path="src/PulseRelay.Application/PulseRelay.Application.csproj" />
+    <Project Path="src/PulseRelay.Domain/PulseRelay.Domain.csproj" />
+    <Project Path="src/PulseRelay.Infrastructure/PulseRelay.Infrastructure.csproj" />
+    <Project Path="src/PulseRelay.Worker/PulseRelay.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PulseRelay.IntegrationTests/PulseRelay.IntegrationTests.csproj" />
+    <Project Path="tests/PulseRelay.UnitTests/PulseRelay.UnitTests.csproj" />
+  </Folder>
+</Solution>
